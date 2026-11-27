@@ -15,6 +15,7 @@
 # limitations under the License.
 #
 ###############################################################################
+import gzip
 import hmac
 import logging
 import re
@@ -43,7 +44,7 @@ _NUMBER = re.compile(r"0|[1-9]\d*", re.ASCII)
 #: Longest identifier list ``id`` accepted (the service hands out 32 characters).
 MAX_IDENTIFIER = 64
 
-#: Media types of the published lists (draft-ietf-oauth-status-list-12 section 8.1).
+#: Media types of the published lists (draft-ietf-oauth-status-list-20 section 8.1).
 STATUS_JWT_TYPE = "application/statuslist+jwt"
 STATUS_CWT_TYPE = "application/statuslist+cwt"
 IDENTIFIER_CWT_TYPE = "application/identifierlist+cwt"
@@ -386,13 +387,18 @@ def set_batch():
     return jsonify({"revoked": revoked})
 
 
-def _published_list(kind: str, country: str, doctype: str, list_id: str, name: str, media_type: str):
+def _published_list(kind: str, country: str, doctype: str, list_id: str, name: str, media_type: str, compress=False):
     """Answers one signed list from ``status_list_dir`` (404 when it is not published).
 
     Only the published JWT / CWT files are served, never ``full_list.json``
     or ``state/``. ``ETag`` / ``Last-Modified`` allow 304 answers; the list's
-    own ``ttl`` tells clients how long to cache it.
+    own ``ttl`` tells clients how long to cache it. With ``compress``, the
+    body is gzip-encoded when ``Accept-Encoding`` allows it
+    (draft-ietf-oauth-status-list-20 section 8.2).
     """
+    if "time" in request.args:
+        # Historical resolution (draft-ietf-oauth-status-list-20 section 8.4) is not supported.
+        return _error("The 'time' parameter is not supported", 501)
     try:
         validate_country(country)
         validate_doctype(doctype)
@@ -401,21 +407,34 @@ def _published_list(kind: str, country: str, doctype: str, list_id: str, name: s
     path = storage.list_dir(kind, country, doctype, list_id) / name
     if not _LIST_ID.fullmatch(list_id) or not path.is_file():
         return _error("Unknown list", 404)
-    response = send_file(path, mimetype=media_type, conditional=True)
+    if compress and request.accept_encodings["gzip"]:
+        response = _gzipped(path, media_type)
+    else:
+        response = send_file(path, mimetype=media_type, conditional=True)
     response.headers["Access-Control-Allow-Origin"] = "*"
     return response
 
 
+def _gzipped(path, media_type: str) -> Response:
+    """``path`` gzip-encoded, with its own ``ETag`` (a 304 when it matches)."""
+    response = Response(gzip.compress(path.read_bytes(), mtime=0), mimetype=media_type)
+    response.content_encoding = "gzip"
+    response.last_modified = datetime.fromtimestamp(int(path.stat().st_mtime), timezone.utc)
+    response.cache_control.no_cache = True
+    response.add_etag()
+    return response.make_conditional(request)
+
+
 @token.route("/<country>/<doctype>/<list_id>", methods=["GET"])
 def token_status_list(country, doctype, list_id):
-    """The status list: a JWT, or a CWT when ``Accept`` asks for it."""
-    if STATUS_CWT_TYPE in request.headers.get("Accept", ""):
-        name, media_type = storage.STATUS_CWT, STATUS_CWT_TYPE
+    """The status list: a JWT, or a CWT when ``Accept`` prefers it (RFC 9110 section 12.5.1)."""
+    media_type = request.accept_mimetypes.best_match([STATUS_JWT_TYPE, STATUS_CWT_TYPE], default=STATUS_JWT_TYPE)
+    if media_type == STATUS_CWT_TYPE:
+        response = _published_list(TOKEN_LIST, country, doctype, list_id, storage.STATUS_CWT, media_type)
     else:
-        name, media_type = storage.STATUS_JWT, STATUS_JWT_TYPE
-    response = _published_list(TOKEN_LIST, country, doctype, list_id, name, media_type)
+        response = _published_list(TOKEN_LIST, country, doctype, list_id, storage.STATUS_JWT, media_type, compress=True)
     if isinstance(response, Response):
-        response.vary.add("Accept")
+        response.vary.update(("Accept", "Accept-Encoding"))
     return response
 
 

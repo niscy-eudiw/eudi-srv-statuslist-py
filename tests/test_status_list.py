@@ -119,7 +119,7 @@ def test_allocator_counts_taken_indices_itself():
 
 
 def test_allocator_picks_uniformly_among_free_indices():
-    """A run of taken indices does not favour the free index after it (draft-12 section 12.5.1)."""
+    """A run of taken indices does not favour the free index after it (draft-20 section 12.5.1)."""
     allocated = BitArray.with_at_least(1, 64)
     for index in range(32):
         allocated.set(index, 1)

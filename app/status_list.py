@@ -23,7 +23,7 @@
 ###############################################################################
 """Token Status List: the status bits and the allocation of their indices.
 
-Encoding as in draft-ietf-oauth-status-list-12, section 4: entry 0 is in
+Encoding as in draft-ietf-oauth-status-list-20, section 4: entry 0 is in
 the least significant bits of the first byte, and the list is compressed
 with DEFLATE in the ZLIB format at the highest level.
 
@@ -141,7 +141,7 @@ class RandomIndexAllocator:
 
     Every free index is equally likely to be taken next, so the indices keep
     a Relying Party from telling how many credentials were issued, or in
-    which order (draft-12 section 12.5.1).
+    which order (draft-20 section 12.5.1).
     """
 
     #: Random positions tried before the free indices are listed.

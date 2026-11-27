@@ -81,3 +81,15 @@ _4 Nov 2026_
 - Invalid numeric settings were only found at run time.
 - Deeply nested or malformed batch bodies answered 500 instead of 400.
 - 405 responses had no `Allow` header.
+
+## [0.11.0]
+
+### Added
+- The status list JWT is gzip-encoded when `Accept-Encoding` allows it (draft-20 section 8.2).
+- A `time` query parameter on the list routes answers 501 (draft-20 section 8.4).
+
+### Changed
+- Update to Token Status List draft 20.
+- The status list `Accept` header is parsed per RFC 9110 (q-values, media ranges); the JWT stays the default.
+- Status list responses carry `Vary: Accept, Accept-Encoding`.
+- `install.md` nginx sample: gzip, 501 on `time`, and the service negotiates requests that name the CWT.

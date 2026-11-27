@@ -86,6 +86,29 @@ def test_status_list_cwt(signer, configuration, status_list):
     assert zlib.decompress(claims[65533]["lst"])[0] == 0b00001000
 
 
+def test_status_list_cwt_is_cose_sign1_tagged(signer, status_list):
+    """draft-20 section 5.2: COSE_Sign1_Tagged (18), never wrapped in the CWT tag 61."""
+    encoded = cwt_format(status_list, "FC", URL)
+    assert encoded[0] == 0xD2  # tag(18), not 0xD8 0x3D (tag 61)
+    tagged = strict_cbor(encoded)
+    assert tagged.tag == 18
+    assert isinstance(tagged.value, (list, tuple)) and len(tagged.value) == 4
+    assert not any(isinstance(item, cbor2.CBORTag) for item in tagged.value)
+    protected, unprotected, payload, signature = tagged.value
+    assert isinstance(protected, bytes) and isinstance(payload, bytes) and len(signature) == 64
+    assert not isinstance(cbor2.loads(payload), cbor2.CBORTag)
+
+
+def test_status_list_tokens_carry_exp_and_ttl(signer, status_list):
+    """draft-20 sections 5.1 and 5.2: exp and ttl are RECOMMENDED; both are always sent."""
+    claims = jwt.decode(jwt_format(status_list, "FC", URL), options={"verify_signature": False})
+    assert {"sub", "iat", "exp", "ttl", "status_list"} <= claims.keys()
+    assert claims["exp"] > claims["iat"] and claims["ttl"] > 0
+    _, claims = verify_cose_sign1(cwt_format(status_list, "FC", URL), signer.private_key.public_key())
+    assert {2, 6, 4, 65534, 65533} <= claims.keys()
+    assert claims[4] > claims[6] and claims[65534] > 0
+
+
 def test_identifier_list_jwt(signer):
     token = identifier_list_jwt_format({"identifiers": {"5": {}}}, "FC", URL)
     assert jwt.get_unverified_header(token)["typ"] == "application/identifierlist+jwt"

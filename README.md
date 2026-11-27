@@ -22,7 +22,7 @@ The signed lists are served, unauthenticated, at the URIs `/take` returns (see [
 The service is configured through a YAML file: see [app/config_statuslist_example.yaml](app/config_statuslist_example.yaml).
 
 ## Features
-- Supports Attestation Status List (ASL) [draft-ietf-oauth-status-list-12](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-12)
+- Supports Attestation Status List (ASL) [draft-ietf-oauth-status-list-20](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-status-list-20)
 - Supports Attestation Revocation List (ARL) [ ISO/IEC CD 18013-5 second edition ]
 
 ## Tests

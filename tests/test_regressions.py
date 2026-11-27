@@ -121,7 +121,7 @@ def test_signing_key_must_be_p256(tmp_path):
 @pytest.mark.parametrize(
     "setting",
     [
-        {"status_list_ttl": 0},  # draft-12 5.2: ttl MUST be positive
+        {"status_list_ttl": 0},  # draft-20 5.1 and 5.2: ttl MUST be positive
         {"status_list_ttl": "1h"},
         {"token_status_list_size": 0},
         {"batch_max_size": 0},

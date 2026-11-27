@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 from datetime import date, datetime, timedelta, timezone
@@ -205,6 +206,103 @@ class TestPublishedLists:
         assert response.mimetype == "application/statuslist+cwt"
         assert response.data == self.published(configuration, uri, "token_status_list.cwt")
         assert "Accept" in response.vary
+
+    @pytest.mark.parametrize(
+        "accept",
+        [
+            "*/*",
+            "application/*",
+            "application/json",
+            "application/statuslist+cwt;q=0.5, application/statuslist+jwt",
+            "application/statuslist+cwt;q=0.5, application/statuslist+jwt;q=0.8",
+            "application/statuslist+cwt;q=1, application/statuslist+jwt;q=1",
+            "application/statuslist+cwt;q=0, */*",
+            "not a media type;;",
+        ],
+    )
+    def test_status_list_jwt_unless_cwt_is_preferred(self, client, headers, configuration, accept):
+        """RFC 9110 section 12.5.1: q-values and media ranges; JWT on a tie or nothing acceptable."""
+        uri = take(client, headers).json["status_list"]["uri"]
+        response = client.get(urlparse(uri).path, headers={"Accept": accept})
+        assert response.status_code == 200
+        assert response.mimetype == "application/statuslist+jwt"
+        assert response.data == self.published(configuration, uri, "token_status_list.jwt")
+
+    @pytest.mark.parametrize(
+        "accept",
+        [
+            "application/statuslist+CWT",
+            "application/statuslist+cwt, */*",
+            "application/statuslist+jwt;q=0.5, application/statuslist+cwt",
+            "application/statuslist+jwt;q=0, */*",
+        ],
+    )
+    def test_status_list_cwt_when_preferred(self, client, headers, configuration, accept):
+        uri = take(client, headers).json["status_list"]["uri"]
+        response = client.get(urlparse(uri).path, headers={"Accept": accept})
+        assert response.mimetype == "application/statuslist+cwt"
+        assert response.data == self.published(configuration, uri, "token_status_list.cwt")
+
+    @pytest.mark.parametrize("list_kind", ["status_list", "identifier_list"])
+    @pytest.mark.parametrize("query", ["time=1686925000", "time=", "time", "a=1&time=1686925000"])
+    def test_historical_resolution_is_not_implemented(self, client, headers, list_kind, query):
+        """draft-20 section 8.4: 501 when the server does not support the 'time' parameter."""
+        uri = take(client, headers).json[list_kind]["uri"]
+        response = client.get(f"{urlparse(uri).path}?{query}")
+        assert response.status_code == 501
+        assert response.is_json
+
+    def test_historical_resolution_of_an_unknown_list(self, client):
+        assert client.get(f"/token_status_list/FC/{PID}/{UNKNOWN_ID}?time=1").status_code == 501
+
+    @pytest.mark.parametrize("encoding", ["gzip", "br, GZIP;q=0.5", "*"])
+    def test_status_list_jwt_gzip(self, client, headers, configuration, encoding):
+        """draft-20 section 8.2: Content-Encoding for the JWT when the client accepts it."""
+        uri = take(client, headers).json["status_list"]["uri"]
+        response = client.get(urlparse(uri).path, headers={"Accept-Encoding": encoding})
+        assert response.status_code == 200
+        assert response.mimetype == "application/statuslist+jwt"
+        assert response.content_encoding == "gzip"
+        assert gzip.decompress(response.data) == self.published(configuration, uri, "token_status_list.jwt")
+        assert {"Accept", "Accept-Encoding"} <= set(response.vary)
+        assert response.headers["Access-Control-Allow-Origin"] == "*"
+        assert response.cache_control.no_cache
+        assert response.last_modified is not None
+
+    @pytest.mark.parametrize("encoding", [None, "deflate", "gzip;q=0", "identity"])
+    def test_status_list_jwt_not_gzipped_unless_accepted(self, client, headers, configuration, encoding):
+        uri = take(client, headers).json["status_list"]["uri"]
+        response = client.get(urlparse(uri).path, headers={"Accept-Encoding": encoding} if encoding else {})
+        assert response.content_encoding is None
+        assert response.data == self.published(configuration, uri, "token_status_list.jwt")
+        assert {"Accept", "Accept-Encoding"} <= set(response.vary)
+
+    def test_status_list_cwt_is_never_gzipped(self, client, headers, configuration):
+        uri = take(client, headers).json["status_list"]["uri"]
+        response = client.get(
+            urlparse(uri).path, headers={"Accept": "application/statuslist+cwt", "Accept-Encoding": "gzip"}
+        )
+        assert response.content_encoding is None
+        assert response.data == self.published(configuration, uri, "token_status_list.cwt")
+        assert {"Accept", "Accept-Encoding"} <= set(response.vary)
+
+    def test_identifier_list_is_never_gzipped(self, client, headers, configuration):
+        uri = take(client, headers).json["identifier_list"]["uri"]
+        response = client.get(urlparse(uri).path, headers={"Accept-Encoding": "gzip"})
+        assert response.content_encoding is None
+        assert response.data == self.published(configuration, uri, "identifier_list.cwt")
+
+    def test_gzip_not_modified_until_revoked(self, client, headers):
+        body = take(client, headers).json["status_list"]
+        path = urlparse(body["uri"]).path
+        gz = {"Accept-Encoding": "gzip"}
+        etag = client.get(path, headers=gz).headers["ETag"]
+        assert etag != client.get(path).headers["ETag"]  # one ETag per representation
+        assert client.get(path, headers={**gz, "If-None-Match": etag}).status_code == 304
+        revoke(client, headers, body["uri"], body["idx"])
+        response = client.get(path, headers={**gz, "If-None-Match": etag})
+        assert response.status_code == 200
+        assert response.headers["ETag"] != etag
 
     def test_identifier_list_cwt(self, client, headers, configuration):
         uri = take(client, headers).json["identifier_list"]["uri"]

@@ -117,35 +117,43 @@ processes on the same directories are safe; only one of them renews the lists at
 
 The URIs handed to the issuer are `<service_url>token_status_list/<CC>/<doctype>/<id>` and
 `<service_url>identifier_list/<CC>/<doctype>/<id>`. The service answers them from `status_list_dir`:
-the status list as a JWT (`application/statuslist+jwt`), or as a CWT when the request has
-`Accept: application/statuslist+cwt`, and the identifier list as a CWT (`application/identifierlist+cwt`).
-These routes are not authenticated and send `ETag`, `Last-Modified`, `Cache-Control: no-cache` and
-`Access-Control-Allow-Origin: *`; nothing else under `status_list_dir` (`full_list.json`, `state/`) is served.
+the status list as a JWT (`application/statuslist+jwt`), or as a CWT when `Accept` prefers
+`application/statuslist+cwt` (RFC 9110 content negotiation, with q-values), and the identifier list as a CWT
+(`application/identifierlist+cwt`). The JWT is gzip-encoded when `Accept-Encoding` allows it. A `time`
+query parameter (historical resolution, draft-ietf-oauth-status-list-20 section 8.4) is answered with
+501 Not Implemented. These routes are not authenticated and send `Vary: Accept, Accept-Encoding` (status
+lists), `ETag`, `Last-Modified`, `Cache-Control: no-cache` and `Access-Control-Allow-Origin: *`; nothing
+else under `status_list_dir` (`full_list.json`, `state/`) is served.
 
 A web server in front of the service may serve the lists itself instead. It must then answer the same way
 and never serve anything else under `status_list_dir`. A sample nginx configuration, with the service on
 port 5002 and the default `status_list_dir` (adapt both):
 
 ```nginx
-map $http_accept $status_list_file {
-    default                         token_status_list.jwt;
-    "~application/statuslist\+cwt"  token_status_list.cwt;
-}
-
 server {
     # ...
     location ~ "^/token_status_list/(?<cc>[A-Z0-9]+)/(?<doctype>[^/]+)/(?<id>[0-9a-f-]{36})$" {
+        if ($args ~ "(^|&)time(=|&|$)") { return 501; }
+        # nginx cannot weigh q-values: the service negotiates every request that names the CWT.
+        error_page 418 = @status_list_service;
+        if ($http_accept ~* "application/statuslist\+cwt") { return 418; }
         root /var/opt/status_lists;
-        types { application/statuslist+jwt jwt; application/statuslist+cwt cwt; }
-        add_header Vary Accept;
+        types { application/statuslist+jwt jwt; }
+        gzip on;
+        gzip_types application/statuslist+jwt;
+        add_header Vary "Accept, Accept-Encoding";
         add_header Access-Control-Allow-Origin *;
-        try_files /token_status_list/$cc/$doctype/$id/$status_list_file =404;
+        try_files /token_status_list/$cc/$doctype/$id/token_status_list.jwt =404;
     }
     location ~ "^/identifier_list/(?<cc>[A-Z0-9]+)/(?<doctype>[^/]+)/(?<id>[0-9a-f-]{36})$" {
+        if ($args ~ "(^|&)time(=|&|$)") { return 501; }
         root /var/opt/status_lists;
         types { application/identifierlist+cwt cwt; }
         add_header Access-Control-Allow-Origin *;
         try_files /identifier_list/$cc/$doctype/$id/identifier_list.cwt =404;
+    }
+    location @status_list_service {
+        proxy_pass http://127.0.0.1:5002;
     }
     # take / set / get / swagger
     location /token_status_list/ {

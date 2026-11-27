@@ -51,8 +51,8 @@ class TestCreateApp:
             "/token_status_list/take/batch": {"200", "400", "401", "413", "500"},
             "/token_status_list/set": {"200", "400", "401", "404", "413", "500"},
             "/token_status_list/set/batch": {"200", "400", "401", "404", "413", "500"},
-            "/token_status_list/{country}/{doctype}/{list_id}": {"200", "304", "404"},
-            "/identifier_list/{country}/{doctype}/{list_id}": {"200", "304", "404"},
+            "/token_status_list/{country}/{doctype}/{list_id}": {"200", "304", "404", "501"},
+            "/identifier_list/{country}/{doctype}/{list_id}": {"200", "304", "404", "501"},
         }
         for path, method in routes:
             operation = spec["paths"][path][method]

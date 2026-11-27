@@ -272,7 +272,7 @@ def _check_signer(country: str, private_key: Any, cert: x509.Certificate) -> Non
     """Makes sure the lists of ``country`` can be signed (ES256) and verified.
 
     No extended key usage is required: the ``id-kp-oauthStatusSigning`` OID
-    of draft-ietf-oauth-status-list-12 section 10 is not assigned yet.
+    of draft-ietf-oauth-status-list-20 section 10 is not assigned yet.
 
     Raises:
         RuntimeError: The key is not EC P-256, or the certificate is not the

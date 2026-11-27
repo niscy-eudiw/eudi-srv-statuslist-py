@@ -44,7 +44,7 @@ def signer(country: str):
 
 
 def validity(issued_at: int) -> dict[str, int]:
-    """``exp`` and ``ttl`` of a list signed at ``issued_at`` (draft-12 section 13.7).
+    """``exp`` and ``ttl`` of a list signed at ``issued_at`` (draft-20 section 13.7).
 
     ``exp`` is ``status_list_validity`` after signing: the renewals re-sign
     every list well before (see ``check_settings``). ``ttl`` is how long a
@@ -111,7 +111,7 @@ def cwt_format(
     """
     private_key, _cert = signer(country)
 
-    # x5chain (33) identifies the key; no kid (draft-12 section 11.3).
+    # x5chain (33) identifies the key; no kid (draft-20 section 11.3).
     unprotected = {}
     protected = {1: -7, 16: "application/statuslist+cwt", 33: _cert}
 
@@ -131,6 +131,7 @@ def cwt_format(
     signature = cose_es256_sign(private_key, cbor_header, cbor_claims)
 
     cose_sign1 = [cbor_header, unprotected, cbor_claims, signature]
+    # COSE_Sign1_Tagged (18), never wrapped in the CWT tag 61 (draft-20 section 5.2).
     tagged = cbor2.CBORTag(18, cose_sign1)
 
     return cbor2.dumps(tagged)

@@ -411,7 +411,7 @@
       "get": {
         "summary": "Get Status List",
         "operationId": "getStatusListToken",
-        "description": "The signed status list at the 'status_list.uri' /take returned (draft-ietf-oauth-status-list-12 section 8): a JWT, or a CWT when 'Accept' contains 'application/statuslist+cwt'. Answers carry 'Vary: Accept', 'ETag', 'Last-Modified', 'Cache-Control: no-cache' and 'Access-Control-Allow-Origin: *'. Not authenticated.",
+        "description": "The signed status list at the 'status_list.uri' /take returned (draft-ietf-oauth-status-list-20 section 8): a JWT, or a CWT when 'Accept' prefers 'application/statuslist+cwt' (RFC 9110 content negotiation). The JWT is gzip-encoded when 'Accept-Encoding' allows it. Answers carry 'Vary: Accept, Accept-Encoding', 'ETag', 'Last-Modified', 'Cache-Control: no-cache' and 'Access-Control-Allow-Origin: *'. Not authenticated.",
         "parameters": [
           {
             "in": "path",
@@ -447,7 +447,23 @@
             "schema": {
               "type": "string"
             },
-            "description": "'application/statuslist+cwt' for the CWT; anything else gets the JWT."
+            "description": "Media ranges with q-values (RFC 9110 section 12.5.1). The CWT is served when 'application/statuslist+cwt' is preferred; otherwise, and without 'Accept', the JWT."
+          },
+          {
+            "in": "header",
+            "name": "Accept-Encoding",
+            "schema": {
+              "type": "string"
+            },
+            "description": "'gzip' gets the JWT with 'Content-Encoding: gzip'. The CWT is never encoded."
+          },
+          {
+            "in": "query",
+            "name": "time",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Historical resolution (draft-ietf-oauth-status-list-20 section 8.4): not supported, answered with 501."
           }
         ],
         "responses": {
@@ -472,6 +488,16 @@
           },
           "404": {
             "description": "Unknown country, doctype or list, or a list that is not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "The 'time' parameter was sent: historical resolution is not supported.",
             "content": {
               "application/json": {
                 "schema": {
@@ -516,6 +542,14 @@
               "format": "uuid"
             },
             "description": "List id, as in the URI /take returned."
+          },
+          {
+            "in": "query",
+            "name": "time",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Historical resolution (draft-ietf-oauth-status-list-20 section 8.4): not supported, answered with 501."
           }
         ],
         "responses": {
@@ -535,6 +569,16 @@
           },
           "404": {
             "description": "Unknown country, doctype or list, or a list that is not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "The 'time' parameter was sent: historical resolution is not supported.",
             "content": {
               "application/json": {
                 "schema": {
